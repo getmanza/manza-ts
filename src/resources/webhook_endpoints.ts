@@ -44,6 +44,16 @@ export class WebhookEndpoints extends ResourceBase {
     return this.httpPost(this.encodePath("api/webhook_endpoints", id, "enable"));
   }
 
+  // POST /api/webhook_endpoints/:id/retry_failed
+  //
+  // Queues the endpoint's failed deliveries of the last 7 days again (at
+  // most 500): 202 `{status: "queued", count}`. A disabled endpoint
+  // rejects with ManzaValidationError, `type` "state_error". One delivery:
+  // WebhookDeliveries#retry.
+  retryFailed(id: string): Promise<ManzaResponse> {
+    return this.httpPost(this.encodePath("api/webhook_endpoints", id, "retry_failed"));
+  }
+
   disable(id: string): Promise<ManzaResponse> {
     return this.httpPost(this.encodePath("api/webhook_endpoints", id, "disable"));
   }

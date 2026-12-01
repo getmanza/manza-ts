@@ -53,8 +53,10 @@ manza.invoices.create({
   items: [{ description: "Consulting", quantity: 10, unit_price: "150.00" }],
 });
 manza.invoices.update(id, { account_id, generate_payment_link: false });
-// state-transition methods exist but the underlying public API is
-// not yet wired up — see getmanza/app issue #2174.
+manza.invoices.send(id);       // approved or overdue; no usable send_to_email → ManzaValidationError (param send_to_email)
+manza.invoices.markAsPaid(id); // sent, overdue or unsent approved
+manza.invoices.cancel(id);
+manza.invoices.creditNote(id); // a credit note's due_date is always null
 
 manza.paymentLinks.list();
 manza.paymentLinks.create({ ... });
@@ -66,6 +68,11 @@ manza.webhookEndpoints.test(id);
 manza.webhookEndpoints.regenerateSecret(id);
 manza.webhookEndpoints.enable(id);
 manza.webhookEndpoints.disable(id);
+manza.webhookEndpoints.retryFailed(id); // 202 {status: "queued", count}: failed deliveries of the last 7 days
+
+manza.webhookDeliveries.list(endpointId, { status: "failed" }); // an endpoint's deliveries
+manza.webhookDeliveries.get(id);   // adds payload and response_body
+manza.webhookDeliveries.retry(id); // 202; a delivery that has not failed → ManzaValidationError (state_error)
 
 manza.checkoutSessions.create({ account_id, amount, success_url, cancel_url });
 manza.checkoutSessions.get(id);
@@ -91,6 +98,37 @@ manza.payments.decline(id, { authorization_id, reason });
 manza.transferAuthorizer.get(); // status, suspension_reason, limits, daily_authorized_total, trust_new_payees,
                                 // new_payee_limit; ManzaNotFoundError: none enrolled
 ```
+
+`event_type` is an open string. `WebhookEvents` names the reversal events (`PAYMENT_LINK_REFUNDED`, `CHECKOUT_SESSION_CHARGED_BACK`, …; the `*_DISPUTE_OPENED` ones are South Africa only, and every one is sent only to an endpoint that subscribes to it by name). Their `data.reversal`, and each entry of a checkout session's `transaction.reversals` (once paid; an unpaid session's `transaction` is null), carries open-string `kind`, `status` and `resolution`, with the values known today in `Reversal`. Payment links and checkout sessions carry `reversed_amount`.
+
+## Listen sessions (beta)
+
+A copy of the entity's webhook events streamed to a local tool, with no public endpoint (what `manza listen` uses). Needs the `webhook_listeners:write` scope (`WebhookListeners.SCOPE`); `authorizer: true` also mirrors transfer-authorization challenges and needs `transfers:authorize`. Beta: this surface may change in a minor release.
+
+```ts
+import { ListenerClosed, ListenerEvent, Webhook } from "@getmanza/sdk";
+
+const listener = (await manza.webhookListeners.create({ events: ["payment_link.paid"] })).body as {
+  id: string;
+  stream_url: string;
+  signing_secret: string;
+}; // events: [] = every subscribable event (challenges only with authorizer: true); 12h session
+
+for await (const item of manza.webhookListeners.stream(listener)) {
+  if (item instanceof ListenerEvent) {
+    // id (delivery), eventType, eventId, body (the exact JSON text), streamId
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = await Webhook.sign({ payload: item.body, timestamp, secret: listener.signing_secret });
+    // POST item.body to the local server with X-Manza-Signature / X-Manza-Timestamp
+  } else if (item instanceof ListenerClosed) {
+    console.warn(`listen session ${item.reason}`); // closed, revoked or key_changed; the stream ends here
+  }
+}
+
+await manza.webhookListeners.close(listener.id);
+```
+
+The stream reconnects a dropped connection with `Last-Event-ID` (0.5s to 10s backoff, honouring a 429's `Retry-After`), so a reconnect neither loses nor repeats a frame the server still keeps (about 5 minutes); pass `{ lastEventId }` to resume after a `streamId` from an earlier run, and `{ signal }` to stop it (breaking out of the loop closes the connection too). A frame counts as seen once the loop asks for the next one, so iterating the same stream again after a `break` resumes with the frame the loop stopped on. It rejects, ending the stream, on a refused connect with the class for its status (`ManzaForbiddenError` for the API's 403, which also answers a reconnect to an expired session, `ManzaAuthenticationError` for a 401, and on the first connect `ManzaRateLimitError` or `ManzaServerError` too), on a first connect that fails (`ManzaConnectionError`), and on a malformed frame. The stream is read on the client's base URL (an absolute `stream_url` gives only its path and query, both sent to the API host) and never follows a redirect, so the key never leaves the API host.
 
 ## Machine-authorized transfers
 
@@ -170,7 +208,7 @@ await authorizer.payments.authorize(draft.id, {
 
 ## Errors
 
-Eleven concrete subclasses; discriminate with `instanceof`. A 422 is a `ManzaValidationError`; one whose `type` is `plan_limit_reached` is its subclass `ManzaPlanLimitReachedError`, carrying `kind`, `current` and `max` (a plan cap: retrying does not help).
+Twelve concrete subclasses; discriminate with `instanceof`. A 422 is a `ManzaValidationError`; one whose `type` is `plan_limit_reached` is its subclass `ManzaPlanLimitReachedError`, carrying `kind`, `current` and `max` (a plan cap: retrying does not help). A 403 is a `ManzaForbiddenError`; one whose `type` is `entity_restricted` is its subclass `ManzaEntityRestrictedError`, while staff keep the entity read-only (every endpoint refuses until they lift it).
 
 ```ts
 import { ManzaValidationError, ManzaRateLimitError, ManzaNotFoundError } from "@getmanza/sdk";

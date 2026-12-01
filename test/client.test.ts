@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   Manza,
   ManzaConfigurationError,
+  ManzaEntityRestrictedError,
+  ManzaForbiddenError,
   ManzaPlanLimitReachedError,
   ManzaValidationError,
 } from "../src/index.js";
@@ -57,7 +59,9 @@ describe("Manza", () => {
     expect(z.payments).toBeDefined();
     expect(z.transferAuthorizer).toBeDefined();
     expect(z.transferDrafts).toBeDefined();
+    expect(z.webhookDeliveries).toBeDefined();
     expect(z.webhookEndpoints).toBeDefined();
+    expect(z.webhookListeners).toBeDefined();
   });
 });
 
@@ -118,5 +122,33 @@ describe("Manza error mapping", () => {
     expect(e).toBeInstanceOf(ManzaValidationError);
     expect(e).not.toBeInstanceOf(ManzaPlanLimitReachedError);
     expect((e as ManzaValidationError).param).toBe("customer_id");
+  });
+
+  // The API's body verbatim (getmanza/app app/controllers/api/base_controller.rb),
+  // sent on every endpoint while staff keep the entity read-only.
+  test("maps 403 entity_restricted to ManzaEntityRestrictedError, a ManzaForbiddenError", async () => {
+    const manza = clientAnswering(403, {
+      type: "entity_restricted",
+      message: "Entity is restricted",
+    });
+
+    const e = await rejection(manza.entity.get());
+
+    expect(e).toBeInstanceOf(ManzaEntityRestrictedError);
+    expect(e).toBeInstanceOf(ManzaForbiddenError);
+    const error = e as ManzaEntityRestrictedError;
+    expect(error.status).toBe(403);
+    expect(error.type).toBe("entity_restricted");
+    expect(error.message).toBe("Entity is restricted");
+    expect(error.name).toBe("ManzaEntityRestrictedError");
+  });
+
+  test("keeps any other 403 a plain ManzaForbiddenError", async () => {
+    const manza = clientAnswering(403, { type: "insufficient_scope", message: "Missing scope" });
+
+    const e = await rejection(manza.entity.get());
+
+    expect(e).toBeInstanceOf(ManzaForbiddenError);
+    expect(e).not.toBeInstanceOf(ManzaEntityRestrictedError);
   });
 });

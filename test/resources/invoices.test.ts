@@ -11,6 +11,7 @@ const CASSETTES = [
   "invoices/create",
   "invoices/create_without_account",
   "invoices/create_invalid_generate_payment_link",
+  "invoices/create_long_reference",
   "invoices/update",
   "invoices/delete",
 ];
@@ -42,14 +43,16 @@ describe("Invoices (cassette replay)", () => {
   });
 
   // Fixed dates keep the recorded body stable (manza-ruby re-records with
-  // dates the API accepts in the recording month).
+  // dates the API accepts in the recording month). A key holding
+  // `invoices:auto_approve` would get `approved` (with no send_to_email,
+  // `sent_at` null); the fixture key does not, so it stays pending_approval.
   test("#create creates an invoice paid into the account, asking for a payment link", async () => {
     const response = await manza.invoices.create({
       customer_id: FIXTURE_IDS.MANZA_FIXTURE_CUSTOMER_ID,
       account_id: FIXTURE_IDS.MANZA_FIXTURE_ACCOUNT_ID,
       currency_code: "MAD",
-      issue_date: "2026-11-14",
-      due_date: "2026-12-14",
+      issue_date: "2026-12-01",
+      due_date: "2026-12-31",
       generate_payment_link: true,
       items: [{ description: "SDK fixture line", quantity: 1, unit_price: "100.00" }],
     });
@@ -106,6 +109,28 @@ describe("Invoices (cassette replay)", () => {
     }
   });
 
+  // A reference holds at most 64 characters; a longer one is refused and
+  // nothing is created.
+  test("#create with a reference over 64 characters rejects with param reference", async () => {
+    try {
+      await manza.invoices.create({
+        customer_id: FIXTURE_IDS.MANZA_FIXTURE_CUSTOMER_ID,
+        account_id: FIXTURE_IDS.MANZA_FIXTURE_ACCOUNT_ID,
+        currency_code: "MAD",
+        issue_date: "2026-12-01",
+        due_date: "2026-12-31",
+        reference: "R".repeat(65),
+        items: [{ description: "SDK fixture line", quantity: 1, unit_price: "100.00" }],
+      });
+      throw new Error("expected ManzaValidationError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ManzaValidationError);
+      const e = err as ManzaValidationError;
+      expect(e.status).toBe(422);
+      expect(e.param).toBe("reference");
+    }
+  });
+
   test("#update updates an invoice", async () => {
     const response = await manza.invoices.update(FIXTURE_IDS.MANZA_FIXTURE_INVOICE_ID, {
       account_id: FIXTURE_IDS.MANZA_FIXTURE_ACCOUNT_ID,
@@ -128,7 +153,11 @@ describe("Invoices (cassette replay)", () => {
     expect("createPaymentLink" in manza.invoices).toBe(false);
   });
 
-  // State-transition specs (send/markAsPaid/cancel/creditNote) are
-  // pending in manza-ruby — no cassettes exist yet. We'll add them when
-  // the public API gains an approve endpoint (getmanza/app issue #2174).
+  // State-transition specs (send/markAsPaid/cancel/creditNote) are pending
+  // in manza-ruby: they need an `approved` invoice, which the API makes at
+  // create time only for a key holding `invoices:auto_approve`, and on the
+  // fixture key that scope would approve every seeded invoice too. Since
+  // 2.1 the API refuses a send without a usable `send_to_email` (422,
+  // `param` "send_to_email") and a credit note's mark_as_paid (422
+  // `state_error`); see CHANGELOG "Server behaviour".
 });
