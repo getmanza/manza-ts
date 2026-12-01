@@ -1,0 +1,25 @@
+test/sse-stub-server.ts
+  s_2baa6de7b7fa82::t_e0d04db9efdc4a 1-126
+test/resources/webhook_deliveries.test.ts
+  s_2baa6de7b7fa82::t_13dfcee178b83e 1-129
+test/resources/webhook_listeners.test.ts
+  s_2baa6de7b7fa82::t_8f4bafddd7002f 1-87
+test/webhook_listener_stream.test.ts
+  s_2baa6de7b7fa82::t_832543cdc2628a 1-22,24-78,80-255,257-461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "77223731b9a22e533f8b56870b18deccad6a8882",
+  "prompts": {},
+  "sessions": {
+    "s_2baa6de7b7fa82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4431c293-ac8a-4abe-9103-ab44e850eaa9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
