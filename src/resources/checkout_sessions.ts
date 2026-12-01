@@ -1,4 +1,7 @@
-// Mirrors lib/manza/resources/checkout_sessions.rb.
+// Mirrors lib/manza/resources/checkout_sessions.rb. Responses carry
+// `settled_at`, `reversed_amount` (a decimal string: what refunds and
+// chargebacks took back) and the paying `transaction`, whose `reversals`
+// lists each refund or chargeback (see Reversal; null until paid).
 
 import type { ManzaResponse } from "../response.js";
 import { ResourceBase } from "./base.js";

@@ -33,6 +33,12 @@ describe("PaymentLinks (cassette replay)", () => {
     expect(typeof (response.body as { id: unknown }).id).toBe("string");
   });
 
+  // Read-only, so it shares the get cassette.
+  test("#get passes reversed_amount through", async () => {
+    const response = await manza.paymentLinks.get(FIXTURE_IDS.MANZA_FIXTURE_PAYMENT_LINK_ID);
+    expect(typeof (response.body as { reversed_amount: unknown }).reversed_amount).toBe("string");
+  });
+
   test("#create creates a payment link", async () => {
     const response = await manza.paymentLinks.create({
       account_id: FIXTURE_IDS.MANZA_FIXTURE_ACCOUNT_ID,

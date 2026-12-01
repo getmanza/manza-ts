@@ -42,7 +42,12 @@ export class Invoices extends ResourceBase {
   // `account` (`id`, `name`, `currency_code`, and `rib` in Morocco or
   // `account_number` in South Africa) and `payment_link` once one
   // exists. A plan that caps invoices rejects with
-  // ManzaPlanLimitReachedError.
+  // ManzaPlanLimitReachedError. A `reference` over 64 characters rejects
+  // with ManzaValidationError (`param` "reference").
+  //
+  // A key holding `invoices:auto_approve` gets the invoice `approved` at
+  // once; with a `send_to_email` it is also sent (`sent`, `sent_at` set),
+  // without one it stays `approved` with `sent_at` null.
   create(attributes: Record<string, unknown>): Promise<ManzaResponse> {
     return this.httpPost("api/invoices", attributes);
   }
@@ -65,13 +70,23 @@ export class Invoices extends ResourceBase {
     return this.httpDelete(this.encodePath("api/invoices", id));
   }
 
-  // State-transition endpoints below mirror the pending specs in the
-  // Ruby SDK. They are exposed but the public API does not yet have
-  // the underlying transitions wired up — see getmanza/app issue #2174.
+  // POST /api/invoices/:id/send
+  //
+  // Emails an `approved` or `overdue` invoice (an overdue one stays
+  // `overdue` and gets `sent_at`). An invoice without a usable
+  // `send_to_email` rejects with ManzaValidationError (422, `param`
+  // "send_to_email") and is left as it was. The address can be set only
+  // while the invoice is editable (draft, pending_approval or declined: on
+  // create or update); an approved or overdue one without it can only be
+  // marked as paid or cancelled.
   send(id: string): Promise<ManzaResponse> {
     return this.httpPost(this.encodePath("api/invoices", id, "send"));
   }
 
+  // POST /api/invoices/:id/mark_as_paid
+  //
+  // Takes a `sent`, `overdue` or unsent `approved` invoice. A credit note
+  // rejects with ManzaValidationError (`state_error`).
   markAsPaid(id: string, attributes: Record<string, unknown> = {}): Promise<ManzaResponse> {
     return this.httpPost(this.encodePath("api/invoices", id, "mark_as_paid"), attributes);
   }
@@ -80,6 +95,12 @@ export class Invoices extends ResourceBase {
     return this.httpPost(this.encodePath("api/invoices", id, "cancel"));
   }
 
+  // POST /api/invoices/:id/credit_note
+  //
+  // A credit note's `due_date` is always null (an update that sets one
+  // rejects with ManzaValidationError), and its `status` is one of draft,
+  // pending_approval, declined, approved, sent or cancelled. Cancelling one
+  // in `pending_approval` rejects with ManzaValidationError (`state_error`).
   creditNote(id: string, attributes: Record<string, unknown> = {}): Promise<ManzaResponse> {
     return this.httpPost(this.encodePath("api/invoices", id, "credit_note"), attributes);
   }

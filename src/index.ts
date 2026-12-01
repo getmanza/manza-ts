@@ -7,6 +7,7 @@ export {
   ManzaConfigurationError,
   ManzaConflictError,
   ManzaConnectionError,
+  ManzaEntityRestrictedError,
   ManzaError,
   type ManzaErrorOptions,
   ManzaForbiddenError,
@@ -30,7 +31,16 @@ export { PaymentLinks } from "./resources/payment_links.js";
 export { Payments } from "./resources/payments.js";
 export { TransferAuthorizer } from "./resources/transfer_authorizer.js";
 export { TransferDrafts } from "./resources/transfer_drafts.js";
+export {
+  WebhookDeliveries,
+  type WebhookDeliveryListParams,
+} from "./resources/webhook_deliveries.js";
 export { WebhookEndpoints } from "./resources/webhook_endpoints.js";
+export {
+  type WebhookListenerCreateParams,
+  type WebhookListenerSource,
+  WebhookListeners,
+} from "./resources/webhook_listeners.js";
 export { ManzaResponse } from "./response.js";
 export {
   type PayeeForParams,
@@ -45,3 +55,11 @@ export {
   type WebhookSignParams,
   type WebhookVerifyParams,
 } from "./webhook.js";
+export { Reversal, WebhookEvents } from "./webhook_events.js";
+export {
+  ListenerClosed,
+  ListenerEvent,
+  type ListenerItem,
+  WebhookListenerStream,
+  type WebhookListenerStreamOptions,
+} from "./webhook_listener_stream.js";

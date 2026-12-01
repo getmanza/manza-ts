@@ -7,6 +7,7 @@ import {
   ManzaConfigurationError,
   ManzaConflictError,
   ManzaConnectionError,
+  ManzaEntityRestrictedError,
   type ManzaError,
   ManzaError as ManzaErrorBase,
   ManzaForbiddenError,
@@ -27,7 +28,9 @@ import { PaymentLinks } from "./resources/payment_links.js";
 import { Payments } from "./resources/payments.js";
 import { TransferAuthorizer } from "./resources/transfer_authorizer.js";
 import type { TransferDrafts } from "./resources/transfer_drafts.js";
+import { WebhookDeliveries } from "./resources/webhook_deliveries.js";
 import { WebhookEndpoints } from "./resources/webhook_endpoints.js";
+import { WebhookListeners } from "./resources/webhook_listeners.js";
 import { ManzaResponse } from "./response.js";
 import { VERSION } from "./version.js";
 
@@ -72,7 +75,10 @@ export class Manza {
    * same resource, which calls `/api/payments`.
    */
   readonly transferDrafts: TransferDrafts;
+  readonly webhookDeliveries: WebhookDeliveries;
   readonly webhookEndpoints: WebhookEndpoints;
+  /** Listen sessions (beta). */
+  readonly webhookListeners: WebhookListeners;
 
   constructor(options: ManzaClientOptions = {}) {
     const apiKey = options.apiKey ?? readEnv("API_KEY");
@@ -96,7 +102,9 @@ export class Manza {
     this.payments = new Payments(this);
     this.transferAuthorizer = new TransferAuthorizer(this);
     this.transferDrafts = this.payments;
+    this.webhookDeliveries = new WebhookDeliveries(this);
     this.webhookEndpoints = new WebhookEndpoints(this);
+    this.webhookListeners = new WebhookListeners(this);
   }
 
   async request<T = unknown>(
@@ -142,6 +150,60 @@ export class Manza {
     const body = await parseBody<T>(raw);
     const response = new ManzaResponse(raw, body);
     if (response.success) return response;
+    throw buildError(response);
+  }
+
+  /**
+   * @internal Opens a streaming GET on the client's base URL (the listen
+   * stream). `path` (with any query) is always joined to `baseUrl`, so the
+   * API key never leaves the API host, and a redirect is never followed:
+   * a 3xx, like any non-2xx, rejects with the error for its status. A
+   * transport failure rejects with ManzaConnectionError. Resolves to the
+   * raw Response, whose body the caller reads.
+   */
+  async openStream(
+    path: string,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    const url = `${this.baseUrl}/${path.replace(/^\/+/, "")}`;
+    const requestHeaders = new Headers({
+      Authorization: `Bearer ${this.apiKey}`,
+      "User-Agent": USER_AGENT,
+    });
+    if (this.apiVersion) requestHeaders.set("Manza-Version", this.apiVersion);
+    for (const [k, v] of Object.entries(headers)) requestHeaders.set(k, v);
+
+    let raw: Response;
+    try {
+      raw = await this.#fetch(url, {
+        method: "GET",
+        headers: requestHeaders,
+        redirect: "manual",
+        signal,
+      });
+    } catch (err) {
+      throw new ManzaConnectionError(
+        `Stream connection failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (raw.status >= 200 && raw.status < 300) return raw;
+
+    // A browser answers a manual redirect with an opaque status 0.
+    const text = await raw.text().catch(() => "");
+    let body: unknown = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // keep the text
+    }
+    const response = new ManzaResponse(raw, body);
+    if (raw.status === 0) {
+      throw new ManzaErrorBase("Stream answered with a redirect, which is never followed", {
+        status: 0,
+        body,
+      });
+    }
     throw buildError(response);
   }
 
@@ -206,6 +268,10 @@ function buildError(response: ManzaResponse): ManzaError {
       current: payload.current ?? null,
       max: payload.max ?? null,
     });
+  }
+
+  if (response.status === 403 && payload.type === "entity_restricted") {
+    return new ManzaEntityRestrictedError(message ?? "Entity is restricted", opts);
   }
 
   switch (response.status) {

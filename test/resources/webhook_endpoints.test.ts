@@ -1,7 +1,7 @@
 // Mirror of spec/manza/resources/webhook_endpoints_spec.rb.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Manza, Page } from "../../src/index.js";
+import { Manza, ManzaValidationError, Page } from "../../src/index.js";
 import { startServer } from "../cassette-replay.js";
 import { CASSETTE_BASE_URL, FIXTURE_IDS, TEST_API_KEY } from "../fixture-ids.js";
 
@@ -13,6 +13,8 @@ const CASSETTES = [
   "webhook_endpoints/delete",
   "webhook_endpoints/test",
   "webhook_endpoints/regenerate_secret",
+  "webhook_endpoints/retry_failed",
+  "webhook_endpoints/retry_failed_disabled",
   "webhook_endpoints/enable",
   "webhook_endpoints/disable",
 ];
@@ -72,6 +74,26 @@ describe("WebhookEndpoints (cassette replay)", () => {
       FIXTURE_IDS.MANZA_FIXTURE_WEBHOOK_ID,
     );
     expect(response.success).toBe(true);
+  });
+
+  // The seeded endpoint has no failed delivery yet (one fails only after
+  // ~28h of retries), so this records the answer's shape with count 0.
+  test("#retryFailed answers 202 queued with the count of failed deliveries it queued", async () => {
+    const response = await manza.webhookEndpoints.retryFailed(FIXTURE_IDS.MANZA_FIXTURE_WEBHOOK_ID);
+    expect(response.status).toBe(202);
+    expect(response.body).toEqual({ status: "queued", count: 0 });
+  });
+
+  test("#retryFailed on a disabled endpoint rejects with type state_error", async () => {
+    try {
+      await manza.webhookEndpoints.retryFailed(FIXTURE_IDS.MANZA_FIXTURE_DISABLED_WEBHOOK_ID);
+      throw new Error("expected ManzaValidationError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ManzaValidationError);
+      const e = err as ManzaValidationError;
+      expect(e.status).toBe(422);
+      expect(e.type).toBe("state_error");
+    }
   });
 
   test("#enable enables an endpoint", async () => {

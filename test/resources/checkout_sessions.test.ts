@@ -40,4 +40,13 @@ describe("CheckoutSessions (cassette replay)", () => {
     expect(typeof (response.body as { id: unknown }).id).toBe("string");
     expect(typeof (response.body as { status: unknown }).status).toBe("string");
   });
+
+  // Read-only, so it shares the get cassette. The fixture session is never
+  // paid: its `transaction`, and so `transaction.reversals`, is null.
+  test("#get passes reversed_amount through", async () => {
+    const response = await manza.checkoutSessions.get(
+      FIXTURE_IDS.MANZA_FIXTURE_CHECKOUT_SESSION_ID,
+    );
+    expect(typeof (response.body as { reversed_amount: unknown }).reversed_amount).toBe("string");
+  });
 });

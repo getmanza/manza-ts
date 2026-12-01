@@ -1,4 +1,4 @@
-// Mirrors lib/manza/errors.rb. Eleven concrete error classes plus the
+// Mirrors lib/manza/errors.rb. Twelve concrete error classes plus the
 // abstract base. Discriminate via `instanceof`, not string match.
 
 export interface ManzaErrorOptions {
@@ -37,6 +37,10 @@ export class ManzaConfigurationError extends ManzaError {}
 export class ManzaConnectionError extends ManzaError {}
 export class ManzaAuthenticationError extends ManzaError {}
 export class ManzaForbiddenError extends ManzaError {}
+// 403 with type "entity_restricted" — staff keep the entity read-only, so
+// every endpoint refuses until the restriction is lifted. Retrying does
+// not help; contact Manza support.
+export class ManzaEntityRestrictedError extends ManzaForbiddenError {}
 export class ManzaNotFoundError extends ManzaError {}
 export class ManzaValidationError extends ManzaError {}
 // 422 with type "plan_limit_reached" — the entity's plan caps this kind
