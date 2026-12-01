@@ -192,9 +192,17 @@ describe("WebhookListenerStream", () => {
   test("parses bare-CR line endings, a CRLF split across chunks included", async () => {
     const bareCr = `id: 7\revent: webhook\rdata: ${JSON.stringify(WEBHOOK_DATA)}\r\r`;
     const crlf = `id: 8\r\nevent: webhook\r\ndata: ${JSON.stringify({ ...WEBHOOK_DATA, id: "dlv_2" })}\r\n\r\n`;
+    // Split between the CR and LF of the `event:` line: an LF read as a
+    // second line would end the frame there, with no data.
+    const split = crlf.indexOf("\r\n", crlf.indexOf("event:")) + 1;
     const server = await serve(async (socket) => {
       socket.write(STREAM_HEADER);
-      for (const part of [bareCr.slice(0, 6), bareCr.slice(6), crlf.slice(0, 7), crlf.slice(7)]) {
+      for (const part of [
+        bareCr.slice(0, 6),
+        bareCr.slice(6),
+        crlf.slice(0, split),
+        crlf.slice(split),
+      ]) {
         socket.write(part);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
