@@ -79,6 +79,7 @@ const CONNECT_TIMEOUT_MAX = 10_000;
 class FrameParser {
   lastId: string | null;
   #buffer = "";
+  #afterCr = false;
   readonly #decoder = new TextDecoder();
   #event: string | null = null;
   #data: string[] = [];
@@ -92,13 +93,21 @@ class FrameParser {
   // listener_closed; skips comments (heartbeats) and any other event.
   *feed(chunk: Uint8Array): Generator<ListenerItem, void, undefined> {
     this.#buffer += this.#decoder.decode(chunk, { stream: true });
-    let newline = this.#buffer.indexOf("\n");
-    while (newline !== -1) {
-      const line = this.#buffer.slice(0, newline).replace(/\r$/, "");
-      this.#buffer = this.#buffer.slice(newline + 1);
+    // A line ends at CRLF, LF or a bare CR (the SSE spec allows all three).
+    // A CR that ended the last chunk may be the first half of a CRLF split
+    // across chunks: its LF is not a second (empty) line.
+    if (this.#afterCr && this.#buffer !== "") {
+      if (this.#buffer.startsWith("\n")) this.#buffer = this.#buffer.slice(1);
+      this.#afterCr = false;
+    }
+    for (;;) {
+      const end = /\r\n|\r|\n/.exec(this.#buffer);
+      if (!end) return;
+      if (end[0] === "\r" && end.index === this.#buffer.length - 1) this.#afterCr = true;
+      const line = this.#buffer.slice(0, end.index);
+      this.#buffer = this.#buffer.slice(end.index + end[0].length);
       if (line === "") yield* this.#dispatch();
       else this.#field(line);
-      newline = this.#buffer.indexOf("\n");
     }
   }
 

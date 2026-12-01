@@ -5,16 +5,14 @@ import { Reversal, WebhookDeliveries, WebhookEvents } from "../src/index.js";
 
 describe("WebhookEvents", () => {
   test("names the six reversal events by their wire names", () => {
-    expect(Object.values(WebhookEvents).sort()).toEqual([
-      "checkout_session.charged_back",
-      "checkout_session.dispute_opened",
-      "checkout_session.refunded",
-      "payment_link.charged_back",
-      "payment_link.dispute_opened",
-      "payment_link.refunded",
-    ]);
-    expect(WebhookEvents.PAYMENT_LINK_REFUNDED).toBe("payment_link.refunded");
-    expect(WebhookEvents.CHECKOUT_SESSION_DISPUTE_OPENED).toBe("checkout_session.dispute_opened");
+    expect(WebhookEvents).toEqual({
+      PAYMENT_LINK_REFUNDED: "payment_link.refunded",
+      PAYMENT_LINK_CHARGED_BACK: "payment_link.charged_back",
+      PAYMENT_LINK_DISPUTE_OPENED: "payment_link.dispute_opened",
+      CHECKOUT_SESSION_REFUNDED: "checkout_session.refunded",
+      CHECKOUT_SESSION_CHARGED_BACK: "checkout_session.charged_back",
+      CHECKOUT_SESSION_DISPUTE_OPENED: "checkout_session.dispute_opened",
+    });
   });
 });
 

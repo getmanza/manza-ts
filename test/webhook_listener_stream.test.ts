@@ -189,6 +189,25 @@ describe("WebhookListenerStream", () => {
     expect(items[0]).toMatchObject({ body, streamId: "5" });
   });
 
+  test("parses bare-CR line endings, a CRLF split across chunks included", async () => {
+    const bareCr = `id: 7\revent: webhook\rdata: ${JSON.stringify(WEBHOOK_DATA)}\r\r`;
+    const crlf = `id: 8\r\nevent: webhook\r\ndata: ${JSON.stringify({ ...WEBHOOK_DATA, id: "dlv_2" })}\r\n\r\n`;
+    const server = await serve(async (socket) => {
+      socket.write(STREAM_HEADER);
+      for (const part of [bareCr.slice(0, 6), bareCr.slice(6), crlf.slice(0, 7), crlf.slice(7)]) {
+        socket.write(part);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      socket.write(CLOSED_FRAME.replaceAll("\n", "\r"));
+    });
+
+    const items = await collect(streamFor(server));
+
+    expect(
+      items.map((item) => (item instanceof ListenerEvent ? item.streamId : item.type)),
+    ).toEqual(["7", "8", "listener_closed"]);
+  });
+
   test("ends with the listener_closed frame and does not reconnect", async () => {
     const server = await serve(SseStubServer.stream(CLOSED_FRAME));
 

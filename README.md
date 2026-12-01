@@ -112,7 +112,7 @@ const listener = (await manza.webhookListeners.create({ events: ["payment_link.p
   id: string;
   stream_url: string;
   signing_secret: string;
-}; // events: [] = every event; 12h session
+}; // events: [] = every subscribable event (challenges only with authorizer: true); 12h session
 
 for await (const item of manza.webhookListeners.stream(listener)) {
   if (item instanceof ListenerEvent) {
@@ -128,7 +128,7 @@ for await (const item of manza.webhookListeners.stream(listener)) {
 await manza.webhookListeners.close(listener.id);
 ```
 
-The stream reconnects a dropped connection with `Last-Event-ID` (0.5s to 10s backoff, honouring a 429's `Retry-After`), so a reconnect neither loses nor repeats a frame the server still keeps (about 5 minutes); pass `{ lastEventId }` to resume after a `streamId` from an earlier run, and `{ signal }` to stop it (breaking out of the loop closes the connection too). A frame counts as seen once the loop asks for the next one, so iterating the same stream again after a `break` resumes with the frame the loop stopped on. It rejects, ending the stream, on a refused connect with the class for its status (`ManzaForbiddenError` for the API's 403, which also answers a reconnect to an expired session, `ManzaAuthenticationError` for a 401, and on the first connect `ManzaRateLimitError` or `ManzaServerError` too), on a first connect that fails (`ManzaConnectionError`), and on a malformed frame. The stream is read on the client's base URL (an absolute `stream_url` gives only its path) and never follows a redirect, so the key never leaves the API host.
+The stream reconnects a dropped connection with `Last-Event-ID` (0.5s to 10s backoff, honouring a 429's `Retry-After`), so a reconnect neither loses nor repeats a frame the server still keeps (about 5 minutes); pass `{ lastEventId }` to resume after a `streamId` from an earlier run, and `{ signal }` to stop it (breaking out of the loop closes the connection too). A frame counts as seen once the loop asks for the next one, so iterating the same stream again after a `break` resumes with the frame the loop stopped on. It rejects, ending the stream, on a refused connect with the class for its status (`ManzaForbiddenError` for the API's 403, which also answers a reconnect to an expired session, `ManzaAuthenticationError` for a 401, and on the first connect `ManzaRateLimitError` or `ManzaServerError` too), on a first connect that fails (`ManzaConnectionError`), and on a malformed frame. The stream is read on the client's base URL (an absolute `stream_url` gives only its path and query, both sent to the API host) and never follows a redirect, so the key never leaves the API host.
 
 ## Machine-authorized transfers
 
